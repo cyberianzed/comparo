@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <title>Comparo</title>
+  <defs>
+    <radialGradient id="bg" cx="28%" cy="18%" r="95%"><stop offset="0" stop-color="#55555B"/><stop offset=".45" stop-color="#26262A"/><stop offset="1" stop-color="#0B0B0D"/></radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EDEDF0"/><stop offset="1" stop-color="#A3A3A9"/></linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E4E8"/></linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6E6E75"/><stop offset="1" stop-color="#2B2B30"/></linearGradient>
+    <clipPath id="front"><rect x="86" y="62" width="74" height="96" rx="17"/></clipPath>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity=".6"/></filter>
+  </defs>
+  <rect width="200" height="200" rx="46" fill="url(#bg)"/>
+  <rect width="200" height="200" rx="46" fill="url(#sheen)"/>
+  <rect x="1" y="1" width="198" height="198" rx="45" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>
+  <g filter="url(#sh)"><rect x="42" y="44" width="74" height="96" rx="17" fill="url(#back)"/></g>
+  <rect x="55" y="62" width="34" height="6" rx="3" fill="#5B5B62" opacity=".55"/>
+  <rect x="55" y="75" width="24" height="6" rx="3" fill="#5B5B62" opacity=".45"/>
+  <g filter="url(#sh)"><rect x="86" y="62" width="74" height="96" rx="17" fill="#fff"/></g>
+  <g clip-path="url(#front)">
+    <rect x="86" y="62" width="37" height="96" fill="url(#paper)"/>
+    <rect x="123" y="62" width="37" height="96" fill="url(#ink)"/>
+    <rect x="86" y="62" width="74" height="40" fill="#fff" opacity=".14"/>
+  </g>
+  <rect x="86.75" y="62.75" width="72.5" height="94.5" rx="16.25" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.5"/>
+  <rect x="96" y="80" width="20" height="6" rx="3" fill="#8A8A91" opacity=".7"/>
+  <rect x="96" y="93" width="14" height="6" rx="3" fill="#8A8A91" opacity=".55"/>
+  <rect x="131" y="80" width="20" height="6" rx="3" fill="#fff" opacity=".7"/>
+  <rect x="131" y="93" width="20" height="6" rx="3" fill="#fff" opacity=".7"/>
+  <rect x="131" y="106" width="12" height="6" rx="3" fill="#fff" opacity=".55"/>
+</svg>

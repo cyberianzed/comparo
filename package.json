@@ -1,0 +1,24 @@
+{
+  "name": "comparo",
+  "version": "1.0.0",
+  "description": "Side-by-side version compare for writing: paste two drafts, see what changed word by word, keep every version in one Markdown file.",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.js"
+  },
+  "keywords": ["diff", "compare", "versions", "markdown", "writing", "codemirror"],
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/merge": "^6.13.0",
+    "@codemirror/search": "^6.5.0",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
+    "codemirror": "^6.0.2",
+    "esbuild": "^0.28.2"
+  }
+}

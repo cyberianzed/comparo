@@ -1,0 +1,13 @@
+# your compare files stay on your computer
+files/
+
+# dependencies and build leftovers
+node_modules/
+*.tmp
+*.log
+
+# editor / OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
