@@ -413,12 +413,56 @@
   #toast { background: var(--ink); color: var(--panel); border-radius: 12px; height: 38px; display: flex; align-items: center; padding: 0 16px; }
 
   @media (max-width: 1100px) { .btn span.hide-sm { display: none; } #wstats { display: none; } }
+  /* ---------- multi-column mode ---------- */
+  body.cols-mode .sides { display: none; }
+  body.cols-mode #ruler { display: none; }
+  .cols { display: flex; height: 100%; overflow: auto; align-items: stretch; }
+  .col { flex: 1 0 340px; min-width: 340px; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+  .col-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 9px 12px; min-height: 50px;
+              background: color-mix(in srgb, var(--ink) 2.5%, var(--panel)); border-bottom: 1px solid var(--line); }
+  .col-n { height: 24px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+           letter-spacing: .08em; text-transform: uppercase; background: var(--tint); color: var(--accent); }
+  .col:first-child .col-n { background: var(--old); color: var(--old-edge); }
+  .col-ed { flex: 1; }
+  .col-ed .cm-editor { min-height: 100%; }
+  .col-ed .cm-scroller { overflow: visible !important; }
+  .cm-col-add { background: var(--new-strong); border-radius: 4px; }
+  .cm-col-del { background: var(--old-strong); border-radius: 4px; }
+  .cm-col-addline { background: var(--new); box-shadow: inset 3px 0 0 var(--new-edge); }
+  .cm-col-delline { background: var(--old); box-shadow: inset 3px 0 0 var(--old-edge); }
+  .cm-colgap { background: repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--ink) 3%, transparent) 6px 7px); }
+  .col-add { flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 0;
+             background: none; color: var(--muted); font-size: 12px; font-weight: 600; border-left: 1px dashed var(--line-2); }
+  .col-add:hover { color: var(--accent); background: var(--tint); }
+  .col-head .vsel { max-width: 130px; }
+  /* main always sits in the second column, even when the sidebar floats (fixes the black screen on small windows) */
+  aside { grid-column: 1; grid-row: 1; }
+  main { grid-column: 2; grid-row: 1; min-width: 0; }
+  /* drag the sidebar edge to resize it; double-click to reset */
+  #sbResize { position: fixed; top: 0; bottom: 0; left: calc(var(--sbw) - 4px); width: 8px; cursor: col-resize; z-index: 35; touch-action: none; }
+  #sbResize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .12s; }
+  #sbResize:hover::after, body.sb-resizing #sbResize::after { background: var(--accent); }
+  body.sb-closed #sbResize { display: none; }
+  body.sb-resizing { transition: none; cursor: col-resize; user-select: none; }
+  body.sb-resizing * { cursor: col-resize !important; }
   @media (max-width: 860px) {
     body, body.sb-closed { grid-template-columns: 0 minmax(0, 1fr); }
-    aside { position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; width: var(--sbw); transition: transform .22s; box-shadow: var(--shadow); }
+    aside { position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; width: min(var(--sbw), 86vw); transition: transform .22s; box-shadow: var(--shadow); }
+    aside .sb-inner { width: 100%; }
     body.sb-closed aside { transform: translateX(-100%); }
     body:not(.sb-closed) #scrim { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .3); z-index: 25; }
-    .card { margin: 0 8px 8px; } #title { width: 100%; max-width: none; } .seg { display: none; }
+    #sbResize { display: none; }
+    .top { padding: 8px 10px; gap: 6px; }
+    .card { margin: 0 8px 8px; } #title { width: auto; flex: 1; min-width: 0; max-width: none; } .seg { display: none; }
+    #finalBtn span { display: none; } #saveState span { display: none; }
+    .side { padding: 8px 10px; flex-wrap: wrap; row-gap: 6px; }
+    .cm-content { padding: 14px 14px 120px; }
+  }
+  @media (max-width: 560px) {
+    /* too narrow for two columns: stack them */
+    .sides { grid-template-columns: 1fr; }
+    .side + .side { border-left: 0; border-top: 1px solid var(--line); }
+    #infoBtn, #saveState { display: none; }
   }
 </style>
 </head>
@@ -437,6 +481,7 @@
     </div>
   </div>
 </aside>
+<div id="sbResize" title="Drag to resize · double-click to reset"></div>
 <div id="scrim"></div>
 
 <main>
@@ -493,6 +538,7 @@
           <button id="discardBtn" class="ib sm" title="Discard edits">✕</button>
         </span>
         <span class="spacer"></span>
+        <button id="colBtn" class="btn" title="Show one more version as a column — v1 | v2 | v3 (Alt+N)" data-icon="columns" data-size="15"><span class="hide-sm">＋ Column</span></button>
         <span class="more">
           <button id="viewBtn" class="btn" title="View options: inline, hide unchanged, wrap, text size" data-icon="sliders" data-size="15"><span class="hide-sm">View</span></button>
           <div id="viewPop" class="pop right"></div>

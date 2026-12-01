@@ -1,5 +1,6 @@
 import { EditorView, placeholder, lineNumbers, keymap } from "@codemirror/view";
 import { proseDiff, checkDiff } from "./paradiff.js";
+import { columnsExtension, updateColumns } from "./columns.js";
 import { minimalSetup } from "codemirror";
 import { MergeView, unifiedMergeView, getChunks, goToNextChunk, goToPreviousChunk } from "@codemirror/merge";
 import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
@@ -30,6 +31,8 @@ const I = {
   alert: '<path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
@@ -171,11 +174,145 @@ function baseExt(side) {
   ];
 }
 
+// ---------- multi-column mode (3+ versions side by side) ----------
+// S.cols = ["v1", "v2", "v3"] when 3 or more columns are shown; null = normal old/new view
+const colsOn = () => Array.isArray(S.cols) && S.cols.length > 2;
+const vByName = (n) => S.versions.find((v) => v.name === n);
+let colTimer;
+function scheduleCols() {
+  clearTimeout(colTimer);
+  colTimer = setTimeout(() => { if (mv && mv.views) updateColumns(mv.views, { words: wordMode }); }, 120);
+}
+function versionOptions(current) {
+  return S.versions.map((v) => {
+    const d = depthOf(v.name);
+    const label = (d ? " ".repeat(d * 2 - 1) + "└ " : "") + v.name + (S.final === v.name ? "  ★" : "") + (S.drafts[v.name] != null ? "  ✎" : "");
+    return `<option value="${esc(v.name)}"${v.name === current ? " selected" : ""}>${esc(label)}</option>`;
+  }).join("") + `<option value="new">＋ New version (${nextVersionName()})</option>`;
+}
+function mountColumns(host) {
+  S.cols = S.cols.filter((n) => vByName(n));
+  // keep the old/new helpers pointing at the first and last column
+  S.left = S.versions.indexOf(vByName(S.cols[0]));
+  S.right = S.versions.indexOf(vByName(S.cols[S.cols.length - 1]));
+  const wrap = document.createElement("div");
+  wrap.className = "cols";
+  host.appendChild(wrap);
+  const views = S.cols.map((name, i) => {
+    const v = vByName(name);
+    const col = document.createElement("div");
+    col.className = "col";
+    const edited = draftOf(v) != null;
+    col.innerHTML = `<div class="col-head">
+        <span class="col-n">${i === 0 ? "Oldest" : i === S.cols.length - 1 ? "Newest" : "Then"}</span>
+        <select class="vsel" data-i="${i}" title="Version in this column">${versionOptions(name)}</select>
+        <span class="spacer"></span>
+        ${edited ? `<button class="btn primary col-save" data-i="${i}" title="Keep ${esc(name)} and save your edits as ${nextChildName(name)} (Ctrl+Enter)">${icon("save", 14)}<span>Save as ${nextChildName(name)}</span></button>
+        <button class="ib sm col-discard" data-i="${i}" title="Discard edits">✕</button>` : ""}
+        <button class="ib sm col-close" data-i="${i}" title="Remove this column">${icon("x", 15)}</button>
+      </div><div class="col-ed"></div>`;
+    wrap.appendChild(col);
+    const direct = v.text === "" && !edited;
+    return new EditorView({
+      parent: col.querySelector(".col-ed"),
+      doc: withEol(edited ? draftOf(v) : v.text),
+      extensions: [baseExt("b"), columnsExtension, EditorView.updateListener.of((u) => {
+        if (u.geometryChanged && !u.docChanged) scheduleCols();
+        if (!u.docChanged) return;
+        const doc = u.state.doc.toString();
+        if (direct) v.text = doc;
+        else if (trimEnd(doc) === trimEnd(v.text)) delete S.drafts[v.name];
+        else S.drafts[v.name] = doc;
+        markDirty();
+        scheduleCols();
+        refreshColHeads();
+      })],
+    });
+  });
+  const add = document.createElement("button");
+  add.className = "col-add";
+  add.title = "Add a column (next version)";
+  add.innerHTML = icon("plus", 18) + "<span>Column</span>";
+  wrap.appendChild(add);
+  wrap.addEventListener("scroll", scheduleCols, { passive: true });
+  mv = { a: null, b: views[views.length - 1], dom: wrap, views, chunks: [], destroy() { views.forEach((x) => x.destroy()); } };
+  // first pass after layout, second once off-screen heights are measured
+  requestAnimationFrame(() => { updateColumns(views, { words: wordMode }); setTimeout(() => updateColumns(views, { words: wordMode }), 250); });
+}
+// save/discard buttons appear without rebuilding the editors
+function refreshColHeads() {
+  if (!colsOn() || !mv || !mv.views) return;
+  document.querySelectorAll(".col").forEach((col, i) => {
+    const name = S.cols[i], has = draftOf(vByName(name)) != null, btn = col.querySelector(".col-save");
+    if (has === !!btn) return;
+    const head = col.querySelector(".col-head"), close = col.querySelector(".col-close");
+    if (has) {
+      close.insertAdjacentHTML("beforebegin", `<button class="btn primary col-save" data-i="${i}" title="Keep ${esc(name)} and save your edits as ${nextChildName(name)} (Ctrl+Enter)">${icon("save", 14)}<span>Save as ${nextChildName(name)}</span></button><button class="ib sm col-discard" data-i="${i}" title="Discard edits">✕</button>`);
+    } else {
+      head.querySelectorAll(".col-save, .col-discard").forEach((b) => b.remove());
+    }
+  });
+}
+function focusedCol() {
+  if (!mv || !mv.views) return -1;
+  return mv.views.findIndex((v) => v.hasFocus);
+}
+function addColumn() {
+  const names = S.versions.map((v) => v.name);
+  const cols = colsOn() ? S.cols.slice() : [leftV().name, rightV().name];
+  // next version after the last column that isn't shown yet; otherwise a new empty one
+  const last = names.indexOf(cols[cols.length - 1]);
+  let next = names.slice(last + 1).find((n) => !cols.includes(n)) || names.find((n) => !cols.includes(n));
+  if (!next) {
+    next = nextVersionName();
+    S.versions.push({ name: next, created: stamp(), text: "" });
+    sortVersions();
+  }
+  cols.push(next);
+  S.cols = cols;
+  mount();
+  markDirty();
+  toast(`${S.cols.length} columns`);
+  requestAnimationFrame(() => { if (mv && mv.dom) mv.dom.scrollLeft = mv.dom.scrollWidth; });
+}
+function removeColumn(i) {
+  S.cols.splice(i, 1);
+  if (S.cols.length <= 2) {
+    const [l, r] = S.cols;
+    S.left = S.versions.indexOf(vByName(l));
+    S.right = S.versions.indexOf(vByName(r || l));
+    S.cols = null;
+  }
+  mount();
+  markDirty();
+}
+function saveColumn(i) {
+  const v = vByName(S.cols[i]);
+  if (draftOf(v) == null) return toast("Edit this column first");
+  const name = nextChildName(v.name);
+  S.versions.push({ name, created: stamp(), text: S.drafts[v.name] });
+  delete S.drafts[v.name];
+  S.cols[i] = name;
+  sortVersions();
+  mount();
+  markDirty();
+  toast(`Saved as ${name} — ${v.name} kept as it was`);
+}
+
 function mount() {
   const host = $("merge");
   const scrollTop = mv ? (mv.dom ? mv.dom.scrollTop : mv.b.scrollDOM.scrollTop) : 0;
   if (mv) mv.destroy();
   host.innerHTML = "";
+  document.body.classList.toggle("cols-mode", colsOn());
+  if (colsOn()) {
+    mountColumns(host);
+    mv.dom.scrollTop = scrollTop;
+    renderBar();
+    scheduleUi();
+    return;
+  }
+  S.cols = null;
   const lv = leftV(), rv = rightV();
   const sameBoth = S.left === S.right;
   // an empty version is filled directly; edits to a filled version become a draft → "Save as vX.1"
@@ -390,7 +527,7 @@ function toMd() {
     `updated: ${S.updated || ""}`,
     `versions: ${S.versions.map((v) => v.name).join(", ")}`,
     `final: ${S.final || ""}`,
-    `showing: ${S.versions[S.left].name} | ${rightV().name}`,
+    `showing: ${colsOn() ? S.cols.join(" | ") : S.versions[S.left].name + " | " + rightV().name}`,
     "---",
     "",
   ].join("\n");
@@ -433,6 +570,8 @@ function fromMd(text, filename) {
   st.left = li >= 0 ? li : st.versions.length - 2;
   st.right = ri >= 0 ? ri : st.versions.length - 1;
   st.final = fm.final && idx(fm.final) >= 0 ? fm.final : null;
+  const shown = (fm.showing || "").split("|").map((s) => s.trim()).filter((n) => idx(n) >= 0);
+  st.cols = shown.length > 2 ? shown : null;
   return st;
 }
 
@@ -575,6 +714,11 @@ function addMainVersion(side = "right", text = "") {
 }
 // your edits on a side → a sub-version of that version (v2 → v2.1); the other side doesn't move
 function saveAsNewVersion(side) {
+  if (colsOn()) {
+    let i = focusedCol();
+    if (i < 0 || draftOf(vByName(S.cols[i])) == null) i = S.cols.findIndex((n) => draftOf(vByName(n)) != null);
+    return i < 0 ? toast("Edit a column first, then save it as a new version") : saveColumn(i);
+  }
   if (!side) {
     const focusLeft = mv && mv.a && mv.a.hasFocus;
     side = focusLeft && sideHasDraft("left") ? "left" : sideHasDraft("right") ? "right" : sideHasDraft("left") ? "left" : null;
@@ -710,6 +854,41 @@ function setSidebar(open) {
   if (!matchMedia("(max-width: 860px)").matches) store.set("vc-sidebar", open ? "1" : "0");
 }
 
+// ---------- sidebar width: drag the edge (200–520px), double-click to reset ----------
+const SB_DEFAULT = 272, SB_MIN = 200, SB_MAX = 520;
+function setSidebarWidth(w, save) {
+  w = Math.round(Math.min(SB_MAX, Math.max(SB_MIN, w)));
+  document.documentElement.style.setProperty("--sbw", w + "px");
+  if (save) store.set("vc-sbw", String(w));
+  scheduleUi();
+}
+setSidebarWidth(+store.get("vc-sbw", SB_DEFAULT) || SB_DEFAULT);
+{
+  const h = $("sbResize");
+  h.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    h.setPointerCapture(e.pointerId);
+    document.body.classList.add("sb-resizing");
+    const move = (ev) => {
+      // dragging far to the left closes the sidebar, like VS Code
+      if (ev.clientX < SB_MIN / 2) { setSidebar(false); return; }
+      if (document.body.classList.contains("sb-closed")) setSidebar(true);
+      setSidebarWidth(ev.clientX);
+    };
+    const up = () => {
+      document.body.classList.remove("sb-resizing");
+      h.removeEventListener("pointermove", move);
+      h.removeEventListener("pointerup", up);
+      h.removeEventListener("pointercancel", up);
+      setSidebarWidth(parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sbw")) || SB_DEFAULT, true);
+    };
+    h.addEventListener("pointermove", move);
+    h.addEventListener("pointerup", up);
+    h.addEventListener("pointercancel", up);
+  });
+  h.addEventListener("dblclick", () => { setSidebarWidth(SB_DEFAULT, true); toast("Sidebar width reset"); });
+}
+
 // ---------- theme ----------
 const darkMq = matchMedia("(prefers-color-scheme: dark)");
 // [id, label, sidebar colour, page colour, accent, dark?]
@@ -813,7 +992,32 @@ $("viewPop").onclick = (e) => {
   else if (f) setView({ font: V.font + +f.dataset.f });
 };
 document.addEventListener("click", () => $("viewPop").classList.remove("show"));
-$("ruler").onclick = (e) => { const m = e.target.closest("[data-i]"); if (m) goToChunk(+m.dataset.i); };
+$("colBtn").onclick = addColumn;
+// column headers (they're rebuilt on every mount, so listen on the container)
+$("merge").addEventListener("change", (e) => {
+  const sel = e.target.closest(".col-head select");
+  if (!sel) return;
+  const i = +sel.dataset.i;
+  if (sel.value === "new") {
+    const name = nextVersionName();
+    S.versions.push({ name, created: stamp(), text: "" });
+    sortVersions();
+    S.cols[i] = name;
+  } else S.cols[i] = sel.value;
+  mount();
+  markDirty();
+});
+$("merge").addEventListener("click", (e) => {
+  const b = e.target.closest(".col-save, .col-discard, .col-close, .col-add");
+  if (!b) return;
+  const i = +b.dataset.i;
+  if (b.classList.contains("col-add")) return addColumn();
+  if (b.classList.contains("col-close")) return removeColumn(i);
+  if (b.classList.contains("col-save")) return saveColumn(i);
+  const v = vByName(S.cols[i]);
+  if (confirm(`Throw away your edits and go back to ${v.name} as it was saved?`)) { delete S.drafts[v.name]; mount(); markDirty(); }
+});
+$("ruler").onclick =(e) => { const m = e.target.closest("[data-i]"); if (m) goToChunk(+m.dataset.i); };
 $("revealBtn").onclick = () => api.reveal(cur);
 $("search").oninput = renderList;
 $("list").onclick = (e) => { const b = e.target.closest(".file"); if (b) openFile(b.dataset.name); };
@@ -876,6 +1080,7 @@ const SHORTCUTS = [
     ["Ctrl+Shift+[", "Left side: previous version", () => stepVersion("left", -1)],
     ["Alt+X", "Swap old ⇄ new", () => swapSides()],
     ["Alt+M", "Mark / unmark final", () => toggleFinal()],
+    ["Alt+N", "Add a column (v1 | v2 | v3 …)", () => addColumn()],
     ["Alt+V", "Paste clipboard as a new version", () => pasteAsNewVersion()],
     ["Alt+C", "Copy the new (right) text", () => copySide("right")],
     ["Alt+Shift+C", "Copy the old (left) text", () => copySide("left")],

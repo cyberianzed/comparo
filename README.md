@@ -27,6 +27,7 @@ so you can keep the good parts, fix the rest, and never lose a version.
 - **Paragraph-matched diff** — paragraphs are paired by meaning, not position. An extra paragraph on one side stands alone and everything after it still lines up.
 - **Word-level highlights** — removed words in red, new words in green. Switch to *Paragraphs* mode for calm, big-rewrite view.
 - **Edit both sides** — like VS Code's diff. Copy an old paragraph across with one click (→).
+- **Three or more columns** — ＋ Column (Alt+N) puts `v1 | v2 | v3 | …` side by side. Each column shows what's new compared with the one on its left, and matching paragraphs stay on the same row in every column.
 - **Versions that never get lost**
   - Pasted drafts are main versions: `v1`, `v2`, `v3` (＋ New version in the dropdown)
   - Your saved edits become sub-versions: editing `v2` → `v2.1`, editing `v2.1` → `v2.1.1`
@@ -35,9 +36,14 @@ so you can keep the good parts, fix the rest, and never lose a version.
 - **Autosave** — every compare is one `.md` file in `files/`, saved as you type. Plain Markdown with a small header (title, created, updated, versions, final), readable anywhere — Obsidian shows it as properties.
 - **Side-by-side or inline**, hide unchanged paragraphs, word wrap, line numbers, text size, find and replace.
 - **Overview ruler** — change marks on the right edge; click to jump.
+- **Resizable sidebar** — drag its edge (double-click to reset); works down to small windows.
 - **7 themes** — Auto, Light, Dark, Forest, Plum, Sage, Lilac.
 - **Keyboard first** — every action has a shortcut (**Ctrl+/** shows them all).
 - **Malayalam and other scripts** work out of the box.
+
+<p align="center">
+  <img src="docs/screenshot-columns.png" alt="Three versions side by side in columns" width="100%">
+</p>
 
 <p align="center">
   <img src="docs/screenshot-versions.png" alt="Version tree: v2, v2.1, v2.1.1 and New version" width="49%">
@@ -67,6 +73,7 @@ After changing anything in `src/`, rebuild with `npm run build`.
 |---|---|
 | Save edits as a sub-version | `Ctrl+Enter` |
 | Discard edits | `Ctrl+Shift+Backspace` |
+| Add a column (v1 \| v2 \| v3) | `Alt+N` |
 | Paste clipboard as new version | `Alt+V` |
 | Next / previous change | `Alt+↓` / `Alt+↑` |
 | Right side: next / previous version | `Ctrl+]` / `Ctrl+[` |

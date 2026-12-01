@@ -3,6 +3,8 @@
 // That makes the merge view line up each paragraph with its partner (prose is split by blank lines).
 import * as esbuild from "esbuild";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PATCHES = [
   // split chunks at a blank line
@@ -30,6 +32,7 @@ const patchMerge = {
 };
 
 await esbuild.build({
+  absWorkingDir: path.dirname(fileURLToPath(import.meta.url)),
   entryPoints: ["src/main.js"],
   bundle: true,
   minify: true,

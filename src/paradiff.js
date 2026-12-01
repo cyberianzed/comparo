@@ -140,6 +140,16 @@ export function proseDiff(a, b) {
   return out;
 }
 
+// for the multi-column view: which line of `a` matches which line of `b`
+export function pairLines(a, b) {
+  const A = splitLines(a), B = splitLines(b);
+  if (A.length > MAX_LINES || B.length > MAX_LINES) return { A, B, pairs: [] };
+  for (const l of A) l.words = wordSet(l.text);
+  for (const l of B) l.words = wordSet(l.text);
+  return { A, B, pairs: alignLines(A, B) };
+}
+export { splitLines };
+
 // self-check used in testing: unchanged stretches must be identical
 export function checkDiff(a, b, changes) {
   let pa = 0, pb = 0;
