@@ -132,31 +132,54 @@ const mdStyle = HighlightStyle.define([
   { tag: t.monospace, fontFamily: "Consolas, monospace" },
 ]);
 
-// Both sides are editable (like VS Code's diff).
-// Left (old): edits change that version directly.
-// Right (new): an empty version is filled directly; edits to a filled version are kept
-// as a draft until you "Save as vN" (or apply / discard it).
-// How edits are kept:
+// Both sides are editable (like VS Code's diff), and a saved version is never changed:
 // - an EMPTY version is being filled: text goes straight into it. Filling ends with the first
 //   paste (the paste IS that version) or when you click away from that side.
-// - after that, every edit is a draft → "Save as v2.1" (Ctrl+Enter); the version itself never changes.
-function editListener(v, startFilling, after) {
+// - the first change to a filled version — typing, or select all + paste — makes its next
+//   sub-version right away (v2 → v2.1). The side switches to v2.1 and keeps going into it.
+// - versions made in this sitting stay "open"; after reopening the file (or Ctrl+Enter)
+//   the next change makes the next number (v2.1 → v2.1.1).
+const openVersions = new Set();
+function editListener(v, startFilling, onBranch, after) {
+  let target = v;
   let filling = startFilling;
-  const finish = () => { if (filling && v.text.trim()) { filling = false; renderBar(); refreshColHeads(); } };
+  const finish = () => { if (filling && target.text.trim()) { filling = false; renderBar(); } };
   return [
     EditorView.updateListener.of((u) => {
       if (!u.docChanged) return;
       const doc = u.state.doc.toString();
-      if (filling) {
-        v.text = doc;
-        if (u.transactions.some((tr) => tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop"))) finish();
-      } else if (trimEnd(doc) === trimEnd(v.text)) delete S.drafts[v.name];
-      else S.drafts[v.name] = doc;
+      if (filling || openVersions.has(target.name)) {
+        target.text = doc;
+        if (filling && u.transactions.some((tr) => tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop"))) finish();
+      } else {
+        const from = target.name;
+        const child = { name: nextChildName(from), created: stamp(), text: doc };
+        delete S.drafts[from];
+        S.versions.push(child);
+        openVersions.add(child.name);
+        target = child;
+        if (onBranch) onBranch(child);
+        toast(`Now editing ${child.name} — ${from} is kept as it was`);
+      }
       markDirty();
       if (after) after();
     }),
     EditorView.domEventHandlers({ blur: () => { finish(); } }),
   ];
+}
+// old files may still hold unsaved "drafts": turn each into a real sub-version
+function migrateDrafts() {
+  for (const [name, text] of Object.entries(S.drafts || {})) {
+    const parent = vByName(name);
+    if (!parent || trimEnd(text) === trimEnd(parent.text)) continue;
+    const child = { name: nextChildName(name), created: stamp(), text: trimEnd(text) };
+    S.versions.push(child);
+    const idx = S.versions.length - 1;
+    if (leftV() === parent) S.left = idx;
+    if (rightV() === parent) S.right = idx;
+    if (Array.isArray(S.cols)) S.cols = S.cols.map((n) => (n === name ? child.name : n));
+  }
+  if (Object.keys(S.drafts || {}).length) { S.drafts = {}; sortVersions(); }
 }
 let origText = "";   // left text, used in inline mode
 const trimEnd = (s) => s.replace(/\s+$/, "");
@@ -238,7 +261,13 @@ function mountColumns(host) {
       doc: withEol(edited ? draftOf(v) : v.text),
       extensions: [baseExt("b"), columnsExtension,
         EditorView.updateListener.of((u) => { if (u.geometryChanged && !u.docChanged) scheduleCols(); }),
-        editListener(v, v.text === "" && !edited, () => { scheduleCols(); refreshColHeads(); })],
+        editListener(v, v.text === "", (child) => {
+          S.cols[i] = child.name;
+          sortVersions();
+          S.left = S.versions.indexOf(vByName(S.cols[0]));
+          S.right = S.versions.indexOf(vByName(S.cols[S.cols.length - 1]));
+          document.querySelectorAll(".col-head select").forEach((sel, k) => { sel.innerHTML = versionOptions(S.cols[k]); });
+        }, () => scheduleCols())],
     });
   });
   const add = document.createElement("button");
@@ -316,6 +345,7 @@ function mount() {
   const scrollTop = mv ? (mv.dom ? mv.dom.scrollTop : mv.b.scrollDOM.scrollTop) : 0;
   if (mv) mv.destroy();
   host.innerHTML = "";
+  migrateDrafts();
   document.body.classList.toggle("cols-mode", colsOn());
   if (colsOn()) {
     mountColumns(host);
@@ -328,8 +358,15 @@ function mount() {
   const lv = leftV(), rv = rightV();
   const sameBoth = S.left === S.right;
   // an empty version is filled directly; edits to a filled version become a draft → "Save as vX.1"
-  const aListener = sameBoth ? EditorView.editable.of(false) : editListener(lv, !sameBoth && lv.text === "" && !sideHasDraft("left"));
-  const bListener = editListener(rv, rv.text === "" && !hasDraft());
+  // when an edit makes v2.1, point that side at it (the editor itself stays as it is)
+  const branch = (side) => (child) => {
+    const idx = S.versions.indexOf(child);
+    if (side === "left") S.left = idx; else S.right = idx;
+    sortVersions();
+    renderBar();
+  };
+  const aListener = sameBoth ? EditorView.editable.of(false) : editListener(lv, lv.text === "", branch("left"));
+  const bListener = editListener(rv, rv.text === "", branch("right"));
   const aDoc = withEol(sideHasDraft("left") ? draftOf(lv) : lv.text), bDoc = withEol(rightText());
   origText = aDoc;
   const diffConfig = { override: proseDiff };
@@ -641,6 +678,7 @@ async function openFile(name) {
   try {
     const text = await api.read(name);
     S = fromMd(text, name);
+    openVersions.clear();
     cur = name;
     dirty = false;
     store.set("vc-last", name);
@@ -657,6 +695,7 @@ async function openFile(name) {
 async function newFile() {
   if (!(await ensureSaved())) return;
   S = blank(uniqueName("Untitled").replace(/\.md$/i, ""));
+  openVersions.clear();
   cur = null;
   dirty = false;
   mount();
@@ -734,7 +773,14 @@ function addMainVersion(side = "right", text = "") {
   if (!text) (side === "left" ? mv.a || mv.b : mv.b).focus();
 }
 // your edits on a side → a sub-version of that version (v2 → v2.1); the other side doesn't move
+// Ctrl+Enter: keep what you have as it is; your next change starts the next number
 function saveAsNewVersion(side) {
+  if (!Object.keys(S.drafts || {}).length) {
+    const names = [...openVersions];
+    openVersions.clear();
+    saveNow();
+    return toast(names.length ? `${names.join(", ")} kept — your next change makes a new version` : "Saved — your next change makes a new version");
+  }
   if (colsOn()) {
     let i = focusedCol();
     if (i < 0 || draftOf(vByName(S.cols[i])) == null) i = S.cols.findIndex((n) => draftOf(vByName(n)) != null);
@@ -1092,7 +1138,7 @@ const SHORTCUTS = [
     ["Ctrl+E", "Show file in folder", () => api.reveal(cur)],
   ]],
   ["Versions", [
-    ["Ctrl+Enter", "Save your edits as a sub-version (v2 → v2.1)", () => saveAsNewVersion()],
+    ["Ctrl+Enter", "Keep this version; your next change makes a new one", () => saveAsNewVersion()],
     ["Ctrl+Shift+Backspace", "Discard edits", () => discardDraft(mv && mv.a && mv.a.hasFocus ? "left" : undefined)],
     ["Ctrl+Alt+V", "＋ New empty main version (v3) on the right", () => addMainVersion("right")],
     ["Ctrl+]", "Right side: next version", () => stepVersion("right", 1)],

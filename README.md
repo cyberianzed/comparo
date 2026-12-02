@@ -30,8 +30,8 @@ so you can keep the good parts, fix the rest, and never lose a version.
 - **Three or more columns** — ＋ Column (Alt+N) puts `v1 | v2 | v3 | …` side by side. Each column shows what's new compared with the one on its left, and matching paragraphs stay on the same row in every column.
 - **Versions that never get lost**
   - Pasted drafts are main versions: `v1`, `v2`, `v3` (＋ New version in the dropdown)
-  - Your saved edits become sub-versions: editing `v2` → `v2.1`, editing `v2.1` → `v2.1.1`
-  - Unsaved edits stay as a draft until you press **Ctrl+Enter** — the original is untouched
+  - Editing a version makes its next sub-version right away — typing or select all + paste on `v2` gives `v2.1`; the original is never changed
+  - Keep editing and it all goes into `v2.1`; press **Ctrl+Enter** (or reopen the file) and the next change makes `v2.1.1`
   - Mark any version as **★ final**
 - **Autosave** — every compare is one `.md` file in `files/`, saved as you type. Plain Markdown with a small header (title, created, updated, versions, final), readable anywhere — Obsidian shows it as properties.
 - **Side-by-side or inline**, hide unchanged paragraphs, word wrap, line numbers, text size, find and replace.
@@ -71,7 +71,7 @@ After changing anything in `src/`, rebuild with `npm run build`.
 
 | Action | Keys |
 |---|---|
-| Save edits as a sub-version | `Ctrl+Enter` |
+| Keep this version, next change makes a new one | `Ctrl+Enter` |
 | Discard edits | `Ctrl+Shift+Backspace` |
 | Add a column (v1 \| v2 \| v3) | `Alt+N` |
 | Paste clipboard as new version | `Alt+V` |
