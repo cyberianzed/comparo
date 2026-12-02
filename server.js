@@ -1,5 +1,6 @@
 // Tiny local server for Comparo: serves the app and saves files into ./files
-// No dependencies. Listens on 127.0.0.1 only. Exits by itself when the app has been closed for a while.
+// No dependencies. Listens on 127.0.0.1 only. Keeps running (tiny, idle) so saving never stops,
+// even after the computer sleeps; a second copy started by the launcher just exits.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -10,7 +11,6 @@ const ROOT = __dirname;
 // where compares are saved; COMPARO_FILES can point somewhere else (e.g. a demo folder)
 const FILES = process.env.COMPARO_FILES ? path.resolve(process.env.COMPARO_FILES) : path.join(ROOT, "files");
 const TRASH = path.join(FILES, ".trash");
-const IDLE_MS = 6 * 60 * 1000;
 fs.mkdirSync(TRASH, { recursive: true });
 
 const STATIC = {
@@ -143,5 +143,3 @@ server.on("error", (e) => {
 });
 server.listen(PORT, "127.0.0.1", () => console.log("Comparo on http://127.0.0.1:" + PORT));
 
-// stop when the app window has been closed for a while
-setInterval(() => { if (Date.now() - lastSeen > IDLE_MS) process.exit(0); }, 30 * 1000);

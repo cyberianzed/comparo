@@ -453,14 +453,32 @@ function goToChunk(i) {
 }
 
 // ---------- autosave ----------
-let saveTimer, saving = false, again = false, retryTimer;
+let saveTimer, saving = false, again = false, retryTimer, backupTimer;
+// safety net: unsaved work is also kept in the window's own storage until the save succeeds,
+// so it comes back even if the window is closed while the helper is down
+const BACKUP_KEY = "vc-unsaved";
+function writeBackup() {
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(() => store.set(BACKUP_KEY, JSON.stringify({ cur, S, at: Date.now() })), 300);
+}
+function clearBackup() { clearTimeout(backupTimer); try { localStorage.removeItem(BACKUP_KEY); } catch {} }
 function markDirty() {
   dirty = true;
   renderBar();
   scheduleCount();
   setStatus("editing");
+  writeBackup();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 700);
+}
+// switching files is only allowed once the current one is safely saved
+async function ensureSaved() {
+  await saveNow();
+  if (dirty) {
+    toast("Your changes aren't saved yet — so I'm keeping this file open. Open Comparo from the Desktop shortcut to restart saving.");
+    return false;
+  }
+  return true;
 }
 
 function cleanBase(s) {
@@ -488,6 +506,7 @@ async function saveNow() {
   try {
     const m = await api.write(cur, text, creating);
     upsertFile(m);
+    if (!dirty) clearBackup();
     setStatus(dirty ? "editing" : "saved");
     renderBar();
   } catch (e) {
@@ -616,7 +635,7 @@ async function refreshList() {
 // ---------- open / new / rename / delete ----------
 async function openFile(name) {
   if (name === cur) return;
-  await saveNow();
+  if (!(await ensureSaved())) return;
   try {
     const text = await api.read(name);
     S = fromMd(text, name);
@@ -628,13 +647,13 @@ async function openFile(name) {
     setStatus("saved");
     if (matchMedia("(max-width: 860px)").matches) setSidebar(false);
   } catch (e) {
-    toast("Could not open: " + e.message);
+    toast(/fetch/i.test(e.message) ? "Can't reach the save helper — open Comparo from the Desktop shortcut to restart it" : "Could not open: " + e.message);
     refreshList();
   }
 }
 
 async function newFile() {
-  await saveNow();
+  if (!(await ensureSaved())) return;
   S = blank(uniqueName("Untitled").replace(/\.md$/i, ""));
   cur = null;
   dirty = false;
@@ -1174,7 +1193,19 @@ window.addEventListener("focus", refreshList);
   setSidebar(store.get("vc-sidebar", "1") === "1" && !matchMedia("(max-width: 860px)").matches);
   mount();
   setStatus("saved");
-  if (await refreshList()) {
+  const online = await refreshList();
+  // unsaved work left over from last time? bring it back first and save it
+  let backup = null;
+  try { backup = JSON.parse(store.get(BACKUP_KEY, "null")); } catch {}
+  if (backup && backup.S && Array.isArray(backup.S.versions) && backup.S.versions.length >= 2) {
+    S = backup.S;
+    S.drafts = S.drafts || {};
+    cur = backup.cur && (!online || files.some((f) => f.name === backup.cur)) ? backup.cur : null;
+    mount();
+    renderList();
+    markDirty();
+    toast("Recovered your unsaved changes" + (online ? "" : " — they'll save when the helper is running"));
+  } else if (online) {
     const want = q.get("file") || store.get("vc-last", "");
     const pick = files.find((f) => f.name === want) || files[0];
     if (pick) await openFile(pick.name);
