@@ -136,7 +136,28 @@ const mdStyle = HighlightStyle.define([
 // Left (old): edits change that version directly.
 // Right (new): an empty version is filled directly; edits to a filled version are kept
 // as a draft until you "Save as vN" (or apply / discard it).
-let directB = false;
+// How edits are kept:
+// - an EMPTY version is being filled: text goes straight into it. Filling ends with the first
+//   paste (the paste IS that version) or when you click away from that side.
+// - after that, every edit is a draft → "Save as v2.1" (Ctrl+Enter); the version itself never changes.
+function editListener(v, startFilling, after) {
+  let filling = startFilling;
+  const finish = () => { if (filling && v.text.trim()) { filling = false; renderBar(); refreshColHeads(); } };
+  return [
+    EditorView.updateListener.of((u) => {
+      if (!u.docChanged) return;
+      const doc = u.state.doc.toString();
+      if (filling) {
+        v.text = doc;
+        if (u.transactions.some((tr) => tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop"))) finish();
+      } else if (trimEnd(doc) === trimEnd(v.text)) delete S.drafts[v.name];
+      else S.drafts[v.name] = doc;
+      markDirty();
+      if (after) after();
+    }),
+    EditorView.domEventHandlers({ blur: () => { finish(); } }),
+  ];
+}
 let origText = "";   // left text, used in inline mode
 const trimEnd = (s) => s.replace(/\s+$/, "");
 // both sides always end with one newline, so a paragraph added at the very end
@@ -212,21 +233,12 @@ function mountColumns(host) {
         <button class="ib sm col-close" data-i="${i}" title="Remove this column">${icon("x", 15)}</button>
       </div><div class="col-ed"></div>`;
     wrap.appendChild(col);
-    const direct = v.text === "" && !edited;
     return new EditorView({
       parent: col.querySelector(".col-ed"),
       doc: withEol(edited ? draftOf(v) : v.text),
-      extensions: [baseExt("b"), columnsExtension, EditorView.updateListener.of((u) => {
-        if (u.geometryChanged && !u.docChanged) scheduleCols();
-        if (!u.docChanged) return;
-        const doc = u.state.doc.toString();
-        if (direct) v.text = doc;
-        else if (trimEnd(doc) === trimEnd(v.text)) delete S.drafts[v.name];
-        else S.drafts[v.name] = doc;
-        markDirty();
-        scheduleCols();
-        refreshColHeads();
-      })],
+      extensions: [baseExt("b"), columnsExtension,
+        EditorView.updateListener.of((u) => { if (u.geometryChanged && !u.docChanged) scheduleCols(); }),
+        editListener(v, v.text === "" && !edited, () => { scheduleCols(); refreshColHeads(); })],
     });
   });
   const add = document.createElement("button");
@@ -316,18 +328,8 @@ function mount() {
   const lv = leftV(), rv = rightV();
   const sameBoth = S.left === S.right;
   // an empty version is filled directly; edits to a filled version become a draft → "Save as vX.1"
-  const directA = !sameBoth && lv.text === "" && !sideHasDraft("left");
-  directB = rv.text === "" && !hasDraft();
-  const listener = (v, direct) => EditorView.updateListener.of((u) => {
-    if (!u.docChanged) return;
-    const doc = u.state.doc.toString();
-    if (direct) v.text = doc;
-    else if (trimEnd(doc) === trimEnd(v.text)) delete S.drafts[v.name];
-    else S.drafts[v.name] = doc;
-    markDirty();
-  });
-  const aListener = sameBoth ? EditorView.editable.of(false) : listener(lv, directA);
-  const bListener = listener(rv, directB);
+  const aListener = sameBoth ? EditorView.editable.of(false) : editListener(lv, !sameBoth && lv.text === "" && !sideHasDraft("left"));
+  const bListener = editListener(rv, rv.text === "" && !hasDraft());
   const aDoc = withEol(sideHasDraft("left") ? draftOf(lv) : lv.text), bDoc = withEol(rightText());
   origText = aDoc;
   const diffConfig = { override: proseDiff };
