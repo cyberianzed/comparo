@@ -352,6 +352,8 @@
   .vsel:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2)); }
 
   .vsel { max-width: 118px; text-overflow: ellipsis; }
+  .topsave { height: var(--h); padding: 0 14px; font-weight: 650; flex: none; animation: pop .15s ease; }
+  .topsave[hidden] { display: none; }
   .draftbar .edited { display: none; }
   .side { gap: 8px; }
   .logo { width: 30px; height: 30px; padding: 0; background: none !important; border-radius: 8px; box-shadow: 0 6px 14px -6px rgba(0, 0, 0, .55) !important; display: block; }
@@ -493,6 +495,7 @@
       <div id="details" class="pop"></div>
     </span>
     <span id="saveState"></span>
+    <button id="topSave" class="btn primary topsave" hidden title="Save your edits as the next version (Ctrl+S)" data-icon="save" data-size="16"><span>Save</span></button>
     <span class="spacer"></span>
     <button id="finalBtn" class="btn" title="Mark the right version as final" data-icon="star" data-size="16"><span>Mark final</span></button>
     <span class="more">
