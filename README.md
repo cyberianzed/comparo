@@ -32,6 +32,7 @@ so you can keep the good parts, fix the rest, and never lose a version.
   - Pasted drafts are main versions: `v1`, `v2`, `v3` (＋ New version in the dropdown)
   - Edit any version freely (typing, select all + paste…) — it's kept as unsaved edits (✎) and the version itself doesn't change
   - Each side has its own **Save as v2.3** button (or **Ctrl+S**); edits stay as a draft until then — even if you close the app — and numbers stay flat: `v2` → `v2.1` → `v2.2`
+  - Every saved version remembers what it was made from — the dropdown shows `v2.2 ← v2.1`, `v2.3 ← v2` — so two variations of the same version are easy to tell apart
   - Each side's **☰** menu: save, overwrite with edits, discard, mark **★ final**, copy, rename, delete — the same on left and right
 - **Autosave** — every compare is one `.md` file in `files/`, saved as you type. Plain Markdown with a small header (title, created, updated, versions, final), readable anywhere — Obsidian shows it as properties.
 - **Side-by-side or inline**, hide unchanged paragraphs, word wrap, line numbers, text size, find and replace.
@@ -103,7 +104,7 @@ First draft…
 <!-- version: v2 | created: 2026-12-01 22:12 -->
 Second draft…
 
-<!-- version: v2.1 | created: 2026-12-01 22:40 -->
+<!-- version: v2.1 | created: 2026-12-01 22:40 | from: v2 -->
 Your edited version…
 ```
 

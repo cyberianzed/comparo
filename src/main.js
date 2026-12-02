@@ -122,6 +122,17 @@ function nextChildName(parent) {
   return root + "." + (k + 1);
 }
 const depthOf = (name) => { const p = parts(name); return p ? p.length - 1 : 0; };
+// which version this one was made from: saved with it ("from"), or implied by an old nested name (v2.1.1 → v2.1)
+function parentOf(v) {
+  if (v.from) return v.from;
+  const p = parts(v.name);
+  return p && p.length > 2 ? "v" + p.slice(0, -1).join(".") : "";
+}
+// dropdown label, e.g. "v2.2  ← v2.1  ★  ✎"   (← = made from)
+function versionLabel(v) {
+  const from = parentOf(v);
+  return v.name + (from ? `  ← ${from}` : "") + (S.final === v.name ? "  ★" : "") + (S.drafts[v.name] != null ? "  ✎" : "");
+}
 
 // ---------- editor ----------
 const mdStyle = HighlightStyle.define([
@@ -212,7 +223,7 @@ function scheduleCols() {
 function versionOptions(current) {
   return S.versions.map((v) => {
     const d = depthOf(v.name);
-    const label = (d ? " ".repeat(d * 2 - 1) + "└ " : "") + v.name + (S.final === v.name ? "  ★" : "") + (S.drafts[v.name] != null ? "  ✎" : "");
+    const label = versionLabel(v);
     return `<option value="${esc(v.name)}"${v.name === current ? " selected" : ""}>${esc(label)}</option>`;
   }).join("") + `<option value="new">＋ New version (${nextVersionName()})</option>`;
 }
@@ -307,7 +318,7 @@ function saveColumn(i) {
   const v = vByName(S.cols[i]);
   if (draftOf(v) == null) return toast("Edit this column first");
   const name = nextChildName(v.name);
-  S.versions.push({ name, created: stamp(), text: S.drafts[v.name] });
+  S.versions.push({ name, created: stamp(), from: v.name, text: S.drafts[v.name] });
   delete S.drafts[v.name];
   S.cols[i] = name;
   sortVersions();
@@ -315,7 +326,7 @@ function saveColumn(i) {
   mount();
   keepTyping(mv.views && mv.views[i], pos);
   markDirty();
-  toast(`Saved as ${name} — ${v.name} kept as it was`);
+  toast(`Saved as ${name} (from ${v.name}) — ${v.name} kept as it was`);
 }
 
 function mount() {
@@ -385,7 +396,7 @@ function fillSelect(sel, current) {
     const o = document.createElement("option");
     o.value = i;
     const d = depthOf(v.name);
-    o.textContent = (d ? " ".repeat(d * 2 - 1) + "└ " : "") + v.name + (S.final === v.name ? "  ★" : "") + (S.drafts[v.name] != null ? "  ✎" : "");
+    o.textContent = versionLabel(v);
     if (i === current) o.selected = true;
     sel.appendChild(o);
   });
@@ -556,7 +567,7 @@ function toMd() {
   ].join("\n");
   let out = fm;
   for (const v of S.versions) {
-    out += `\n<!-- version: ${v.name} | created: ${v.created || ""} -->\n${v.text.replace(/\s+$/, "")}\n`;
+    out += `\n<!-- version: ${v.name} | created: ${v.created || ""}${v.from ? ` | from: ${v.from}` : ""} -->\n${v.text.replace(/\s+$/, "")}\n`;
     if (S.drafts[v.name] != null) out += `\n<!-- draft: ${v.name} | edited: ${S.updated || ""} -->\n${S.drafts[v.name].replace(/\s+$/, "")}\n`;
   }
   return out;
@@ -570,7 +581,7 @@ function fromMd(text, filename) {
     const k = line.indexOf(":");
     if (k > 0) fm[line.slice(0, k).trim()] = line.slice(k + 1).trim();
   }
-  const hits = [...text.matchAll(/^<!-- (version|draft): ([^|>]+?)(?: \| \w+: ([^>]*?))? -->[ \t]*\n?/gm)];
+  const hits = [...text.matchAll(/^<!-- (version|draft): ([^|>]+?)((?: \| [\w-]+: [^|>]*?)*) -->[ \t]*\n?/gm)];
   const body = fmMatch ? text.slice(fmMatch[0].length) : text;
   if (!hits.length) {
     st.versions[0].text = body.replace(/^\s+|\s+$/g, "");
@@ -580,7 +591,9 @@ function fromMd(text, filename) {
   hits.forEach((m, i) => {
     const t = text.slice(m.index + m[0].length, i + 1 < hits.length ? hits[i + 1].index : text.length).replace(/\s+$/, "");
     const name = m[2].trim();
-    if (m[1] === "version") st.versions.push({ name, created: (m[3] || "").trim(), text: t });
+    // "| created: … | from: v2.1" → { created, from }
+    const attrs = Object.fromEntries([...(m[3] || "").matchAll(/\| ([\w-]+): ([^|]*)/g)].map((x) => [x[1], x[2].trim()]));
+    if (m[1] === "version") st.versions.push({ name, created: attrs.created || "", ...(attrs.from ? { from: attrs.from } : {}), text: t });
     else st.drafts[name] = t;
   });
   for (const k of Object.keys(st.drafts)) if (!st.versions.some((v) => v.name === k)) delete st.drafts[k];
@@ -772,7 +785,7 @@ function saveAsNewVersion(side) {
   if (!side || !sideHasDraft(side)) return toast("Edit a side first, then save it as a new version");
   const from = sideV(side);
   const name = nextChildName(from.name);
-  S.versions.push({ name, created: stamp(), text: S.drafts[from.name] });
+  S.versions.push({ name, created: stamp(), from: from.name, text: S.drafts[from.name] });
   delete S.drafts[from.name];
   const idx = S.versions.length - 1;
   if (side === "left") S.left = idx; else S.right = idx;
@@ -781,7 +794,7 @@ function saveAsNewVersion(side) {
   mount();
   keepTyping(side === "left" ? mv.a : mv.b, pos);
   markDirty();
-  toast(`Saved as ${name} — ${from.name} kept as it was`);
+  toast(`Saved as ${name} (from ${from.name}) — ${from.name} kept as it was`);
 }
 function discardDraft(side) {
   if (!side) side = sideHasDraft("right") ? "right" : "left";
@@ -844,8 +857,8 @@ function renderDetails() {
   const row = (k, v) => `<div class="drow"><span>${k}</span><b>${v}</b></div>`;
   const vers = S.versions.map((v) => `
     <div class="dver">
-      <b style="padding-left:${depthOf(v.name) * 12}px">${depthOf(v.name) ? "└ " : ""}${esc(v.name)}</b>
-      <span>${esc(v.created || "—")}</span>
+      <b>${esc(v.name)}</b>
+      <span>${parentOf(v) ? `<em class="from">← ${esc(parentOf(v))}</em>` : ""}${esc(v.created || "—")}</span>
       <span class="tags">${S.final === v.name ? '<i class="t-final">★ final</i>' : ""}${S.drafts[v.name] != null ? '<i class="t-draft">✎ edited</i>' : ""}</span>
     </div>`).join("");
   $("details").innerHTML = `
