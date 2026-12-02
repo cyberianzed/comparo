@@ -31,8 +31,8 @@ so you can keep the good parts, fix the rest, and never lose a version.
 - **Versions that never get lost**
   - Pasted drafts are main versions: `v1`, `v2`, `v3` (＋ New version in the dropdown)
   - Edit any version freely (typing, select all + paste…) — it's kept as unsaved edits (✎) and the version itself doesn't change
-  - Press **Save** (top bar) or **Ctrl+S** and your edits become the next sub-version: `v2` → `v2.1`, then `v2.1` → `v2.1.1`
-  - Mark any version as **★ final**
+  - Each side has its own **Save as v2.3** button (or **Ctrl+S**); edits stay as a draft until then — even if you close the app — and numbers stay flat: `v2` → `v2.1` → `v2.2`
+  - Each side's **☰** menu: save, overwrite with edits, discard, mark **★ final**, copy, rename, delete — the same on left and right
 - **Autosave** — every compare is one `.md` file in `files/`, saved as you type. Plain Markdown with a small header (title, created, updated, versions, final), readable anywhere — Obsidian shows it as properties.
 - **Side-by-side or inline**, hide unchanged paragraphs, word wrap, line numbers, text size, find and replace.
 - **Overview ruler** — change marks on the right edge; click to jump.

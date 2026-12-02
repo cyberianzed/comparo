@@ -352,6 +352,17 @@
   .vsel:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2)); }
 
   .vsel { max-width: 118px; text-overflow: ellipsis; }
+  /* ☰ menu on each side */
+  .sidemenu { width: 270px; padding: 6px; }
+  .sidemenu .dhead { margin: 6px 10px 6px; }
+  .sidemenu button { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; height: 34px; padding: 0 10px;
+                     border: 0; background: none; border-radius: 8px; font-size: 13px; text-align: left; color: var(--ink); }
+  .sidemenu button:hover { background: var(--hover); }
+  .sidemenu button.strong { color: var(--accent); font-weight: 650; }
+  .sidemenu button.danger { color: var(--old-edge); }
+  .sidemenu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 6px; }
+  .sidebtn { color: var(--muted); }
+  .sidebtn:hover { color: var(--ink); }
   .topsave { height: var(--h); padding: 0 14px; font-weight: 650; flex: none; animation: pop .15s ease; }
   .topsave[hidden] { display: none; }
   .draftbar .edited { display: none; }
@@ -495,25 +506,21 @@
       <div id="details" class="pop"></div>
     </span>
     <span id="saveState"></span>
-    <button id="topSave" class="btn primary topsave" hidden title="Save your edits as the next version (Ctrl+S)" data-icon="save" data-size="16"><span>Save</span></button>
     <span class="spacer"></span>
-    <button id="finalBtn" class="btn" title="Mark the right version as final" data-icon="star" data-size="16"><span>Mark final</span></button>
+    <span class="more">
+      <button id="viewBtn" class="ib" title="View: side by side or inline, highlight, wrap, text size" data-icon="sliders"></button>
+      <div id="viewPop" class="pop right"></div>
+    </span>
     <span class="more">
       <button id="themeBtn" class="btn">Aa</button>
       <div id="themePop" class="pop right"></div>
     </span>
     <span class="more">
-      <button id="moreBtn" class="ib" title="More" data-icon="more"></button>
+      <button id="moreBtn" class="ib" title="More (for the whole file)" data-icon="more"></button>
       <div id="menu">
-        <button data-act="update" id="menuUpdate" hidden>Apply edits (overwrite)</button>
-        <button data-act="discard" id="menuDiscard" hidden><span>Discard edits</span><kbd>Ctrl+Shift+⌫</kbd></button>
-        <button data-act="pasteNew"><span>Paste clipboard as new version</span><kbd>Alt+V</kbd></button>
-        <button data-act="copyR"><span>Copy new (right) text</span><kbd>Alt+C</kbd></button>
-        <button data-act="copyL"><span>Copy old (left) text</span><kbd>Alt+Shift+C</kbd></button>
-        <hr>
+        <button data-act="addCol"><span>＋ Add a column (v1 | v2 | v3)</span><kbd>Alt+N</kbd></button>
         <button data-act="swap"><span>Swap old ⇄ new</span><kbd>Alt+X</kbd></button>
-        <button data-act="rename">Rename right version</button>
-        <button data-act="delVer">Delete right version</button>
+        <button data-act="pasteNew"><span>Paste clipboard as a new version</span><kbd>Alt+V</kbd></button>
         <hr>
         <button data-act="import">Import a .md file…</button>
         <button data-act="reveal"><span>Show file in folder</span><kbd>Ctrl+E</kbd></button>
@@ -530,21 +537,22 @@
         <span id="draftBarL" class="draftbar" hidden>
           <span id="draftWhatL" class="edited">Edited</span>
           <button id="saveVerBtnL" class="btn primary" data-icon="save" data-size="15"><span>Save as v1.1</span></button>
-          <button id="discardBtnL" class="ib sm" title="Discard edits">✕</button>
         </span>
         <span class="spacer"></span>
-</div>
-      <div class="side new"><span class="pill">New</span><select id="rightSel" class="vsel" title="Version on the right"></select>
+        <span class="more">
+          <button class="ib sm sidebtn" data-side="left" title="Options for this version" data-icon="menu" data-size="16"></button>
+          <div id="sideMenuL" class="pop sidemenu right"></div>
+        </span>
+      </div>
+      <div class="side new"><span class="pill">New</span><select id="rightSel" class="vsel" title="Version on the right (Ctrl+[ / ])"></select>
         <span id="draftBar" class="draftbar" hidden>
           <span id="draftWhat" class="edited">Edited</span>
-          <button id="saveVerBtn" class="btn primary" data-icon="save" data-size="15"><span>Save as v3</span></button>
-          <button id="discardBtn" class="ib sm" title="Discard edits">✕</button>
+          <button id="saveVerBtn" class="btn primary" data-icon="save" data-size="15"><span>Save as v2.1</span></button>
         </span>
         <span class="spacer"></span>
-        <button id="colBtn" class="btn" title="Show one more version as a column — v1 | v2 | v3 (Alt+N)" data-icon="columns" data-size="15"><span class="hide-sm">＋ Column</span></button>
         <span class="more">
-          <button id="viewBtn" class="btn" title="View options: inline, hide unchanged, wrap, text size" data-icon="sliders" data-size="15"><span class="hide-sm">View</span></button>
-          <div id="viewPop" class="pop right"></div>
+          <button class="ib sm sidebtn" data-side="right" title="Options for this version" data-icon="menu" data-size="16"></button>
+          <div id="sideMenuR" class="pop sidemenu right"></div>
         </span>
       </div>
     </div>

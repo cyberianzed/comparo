@@ -32,6 +32,7 @@ const I = {
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
@@ -108,13 +109,17 @@ function nextVersionName() {
   for (const v of S.versions) { const p = parts(v.name); if (p && p.length === 1) n = Math.max(n, p[0]); }
   return "v" + (n + 1);
 }
+// saving edits of v2 or of any v2.x gives the next v2.x — numbers stay flat (v2.1, v2.2, v2.3 …)
 function nextChildName(parent) {
+  const p = parts(parent);
+  const root = p ? "v" + p[0] : parent;
   let k = 0;
-  const pre = parent + ".";
   for (const v of S.versions) {
-    if (v.name.startsWith(pre) && /^\d+$/.test(v.name.slice(pre.length))) k = Math.max(k, +v.name.slice(pre.length));
+    const q = parts(v.name);
+    if (p && q && q[0] === p[0] && q.length >= 2) k = Math.max(k, q[1]);
+    else if (!p && v.name.startsWith(root + ".") && /^\d+$/.test(v.name.slice(root.length + 1))) k = Math.max(k, +v.name.slice(root.length + 1));
   }
-  return pre + (k + 1);
+  return root + "." + (k + 1);
 }
 const depthOf = (name) => { const p = parts(name); return p ? p.length - 1 : 0; };
 
@@ -188,7 +193,10 @@ function baseExt(side) {
     markdown(),
     syntaxHighlighting(mdStyle),
     placeholder(side === "a" ? "Paste the old version here…" : "Paste the new version here…"),
-    EditorView.updateListener.of((u) => { if (u.docChanged || u.selectionSet || u.geometryChanged) scheduleUi(); }),
+    EditorView.updateListener.of((u) => {
+      if (u.selectionSet && u.view.hasFocus) lastPos[side] = u.state.selection.main.head;
+      if (u.docChanged || u.selectionSet || u.geometryChanged) scheduleUi();
+    }),
   ];
 }
 
@@ -390,25 +398,14 @@ function renderBar() {
   fillSelect($("leftSel"), S.left);
   fillSelect($("rightSel"), S.right);
   if (document.activeElement !== $("title")) $("title").value = S.title;
-  const isFinal = S.final === rightV().name;
-  $("finalBtn").classList.toggle("on", isFinal);
-  $("finalBtn").querySelector("span").textContent = isFinal ? "Final" : "Mark final";
+  // each side: same rule — edits are a draft (✎); "Save as v2.3" turns them into the next version
   for (const [side, bar, what, btn] of [["left", "draftBarL", "draftWhatL", "saveVerBtnL"], ["right", "draftBar", "draftWhat", "saveVerBtn"]]) {
     const d = sideHasDraft(side), v = sideV(side), nv = nextChildName(v.name);
     $(bar).hidden = !d;
     $(what).textContent = `Edited ${v.name}`;
     $(btn).querySelector("span").textContent = `Save as ${nv}`;
-    $(btn).title = `Keep ${v.name} as it was and save your edits as ${nv} (Ctrl+Enter)`;
+    $(btn).title = `Save your edits as ${nv} — ${v.name} stays as it was (Ctrl+S)`;
   }
-  const ps = pendingSave();
-  $("topSave").hidden = !ps;
-  if (ps) {
-    $("topSave").querySelector("span").textContent = `Save as ${ps.next}`;
-    $("topSave").title = `Save your edits on ${ps.from} as ${ps.next} — ${ps.from} stays as it was (Ctrl+S)`;
-  }
-  const d = hasDraft();
-  $("menuUpdate").textContent = `Apply edits to ${rightV().name} (overwrite)`;
-  $("menuUpdate").hidden = $("menuDiscard").hidden = !d;
   document.title = S.title + " — Comparo";
 }
 
@@ -738,6 +735,8 @@ function addMainVersion(side = "right", text = "") {
   toast(text ? `Pasted as ${name}` : `${name} added — paste it in`);
   if (!text) (side === "left" ? mv.a || mv.b : mv.b).focus();
 }
+// where your cursor last was on each side ("a" = left, "b" = right), so Save can put it back
+const lastPos = { a: 0, b: 0 };
 // after saving a version the editor is rebuilt: put the cursor back where it was
 function keepTyping(view, pos) {
   if (!view) return;
@@ -778,8 +777,7 @@ function saveAsNewVersion(side) {
   const idx = S.versions.length - 1;
   if (side === "left") S.left = idx; else S.right = idx;
   sortVersions();
-  const view = side === "left" ? mv.a : mv.b;
-  const pos = view ? view.state.selection.main.head : 0;
+  const pos = lastPos[side === "left" ? "a" : "b"];
   mount();
   keepTyping(side === "left" ? mv.a : mv.b, pos);
   markDirty();
@@ -794,22 +792,25 @@ function discardDraft(side) {
   mount();
   markDirty();
 }
-function updateVersion() {
-  if (!hasDraft()) return toast("No edits to apply");
-  const v = rightV();
-  if (!confirm(`Replace ${v.name} with your edits? The old ${v.name} text will be gone.`)) return;
+// these all work on one side's version ("left" or "right"; default = right)
+function updateVersion(side = "right") {
+  if (!sideHasDraft(side)) return toast("No edits to apply");
+  const v = sideV(side);
+  if (!confirm(`Overwrite ${v.name} with your edits? The old ${v.name} text will be gone.`)) return;
   v.text = S.drafts[v.name];
   delete S.drafts[v.name];
   mount();
   markDirty();
+  toast(`${v.name} overwritten`);
 }
-function toggleFinal() {
-  const name = rightV().name;
+function toggleFinal(side = "right") {
+  const name = sideV(side).name;
   S.final = S.final === name ? null : name;
   markDirty();
+  toast(S.final ? `${name} marked as final ★` : `${name} is no longer final`);
 }
-function renameVersion() {
-  const v = rightV();
+function renameVersion(side = "right") {
+  const v = sideV(side);
   const n = (prompt("Rename version " + v.name + " to:", v.name) || "").replace(/[|<>]/g, "").replace(/\s+/g, "-").trim();
   if (!n || n === v.name) return;
   if (S.versions.some((x) => x !== v && x.name === n)) return toast("That name is taken");
@@ -818,18 +819,23 @@ function renameVersion() {
   v.name = n;
   markDirty();
 }
-function deleteVersion() {
+function deleteVersion(side = "right") {
   if (S.versions.length <= 2) return toast("A file needs at least two versions");
-  const v = rightV();
+  const v = sideV(side);
   if (!confirm("Delete version " + v.name + " from this file?")) return;
   if (S.final === v.name) S.final = null;
   delete S.drafts[v.name];
-  const leftName = S.versions[S.left].name;
-  S.versions.splice(S.right, 1);
-  S.left = Math.max(0, S.versions.findIndex((x) => x.name === leftName));
-  S.right = S.versions.length - 1;
+  const otherName = sideV(side === "left" ? "right" : "left").name;
+  const at = S.versions.indexOf(v);
+  S.versions.splice(at, 1);
+  const other = Math.max(0, S.versions.findIndex((x) => x.name === otherName));
+  // this side moves to the version next to the deleted one (not the one on the other side if possible)
+  let mine = Math.min(at, S.versions.length - 1);
+  if (mine === other) mine = mine > 0 ? mine - 1 : Math.min(1, S.versions.length - 1);
+  if (side === "left") { S.left = mine; S.right = other; } else { S.right = mine; S.left = other; }
   mount();
   markDirty();
+  toast(`${v.name} deleted`);
 }
 function swapSides() { [S.left, S.right] = [S.right, S.left]; mount(); markDirty(); }
 
@@ -1003,9 +1009,41 @@ function toast(msg) {
 $("leftSel").onchange = (e) => pickSide("left", e.target.value);
 $("rightSel").onchange = (e) => pickSide("right", e.target.value);
 $("saveVerBtn").onclick = () => saveAsNewVersion("right");
-$("discardBtn").onclick = () => discardDraft("right");
 $("saveVerBtnL").onclick = () => saveAsNewVersion("left");
-$("discardBtnL").onclick = () => discardDraft("left");
+// ☰ on each side: everything for THAT side's version (same menu left and right)
+function renderSideMenu(side) {
+  const v = sideV(side), d = sideHasDraft(side), nv = nextChildName(v.name), fin = S.final === v.name;
+  const item = (act, label, key = "", cls = "") => `<button data-sact="${act}" class="${cls}"><span>${label}</span>${key ? `<kbd>${key}</kbd>` : ""}</button>`;
+  $(side === "left" ? "sideMenuL" : "sideMenuR").innerHTML =
+    `<div class="dhead">${esc(v.name)}${d ? " · edited" : ""}</div>` +
+    (d ? item("save", `Save edits as ${nv}`, "Ctrl+S", "strong") + item("overwrite", `Overwrite ${esc(v.name)} with edits`) + item("discard", "Discard edits") + "<hr>" : "") +
+    item("final", fin ? `Unmark final` : `Mark ${esc(v.name)} as final`) +
+    item("copy", "Copy text") +
+    item("rename", "Rename version") +
+    "<hr>" + item("delete", `Delete ${esc(v.name)}`, "", "danger");
+}
+document.querySelectorAll(".sidebtn").forEach((b) => {
+  b.onclick = (e) => {
+    e.stopPropagation();
+    const side = b.dataset.side, pop = $(side === "left" ? "sideMenuL" : "sideMenuR");
+    const open = pop.classList.contains("show");
+    closePanels();
+    if (!open) { renderSideMenu(side); pop.classList.add("show"); }
+  };
+});
+for (const [id, side] of [["sideMenuL", "left"], ["sideMenuR", "right"]]) {
+  $(id).onclick = (e) => {
+    e.stopPropagation();
+    const act = e.target.closest("[data-sact]")?.dataset.sact;
+    if (!act) return;
+    $(id).classList.remove("show");
+    ({
+      save: () => saveAsNewVersion(side), overwrite: () => updateVersion(side), discard: () => discardDraft(side),
+      final: () => toggleFinal(side), copy: () => copySide(side), rename: () => renameVersion(side), delete: () => deleteVersion(side),
+    })[act]?.();
+  };
+}
+document.addEventListener("click", () => { $("sideMenuL").classList.remove("show"); $("sideMenuR").classList.remove("show"); });
 $("infoBtn").onclick = (e) => {
   e.stopPropagation();
   renderDetails();
@@ -1013,7 +1051,6 @@ $("infoBtn").onclick = (e) => {
 };
 $("details").onclick = (e) => e.stopPropagation();
 document.addEventListener("click", () => $("details").classList.remove("show"));
-$("finalBtn").onclick = toggleFinal;
 $("newBtn").onclick = newFile;
 $("sbToggle").onclick = () => setSidebar(document.body.classList.contains("sb-closed"));
 $("scrim").onclick = () => setSidebar(false);
@@ -1042,8 +1079,6 @@ $("viewPop").onclick = (e) => {
   else if (f) setView({ font: V.font + +f.dataset.f });
 };
 document.addEventListener("click", () => $("viewPop").classList.remove("show"));
-$("colBtn").onclick = addColumn;
-$("topSave").onclick = () => { const ps = pendingSave(); if (ps) ps.run(); };
 // column headers (they're rebuilt on every mount, so listen on the container)
 $("merge").addEventListener("change", (e) => {
   const sel = e.target.closest(".col-head select");
@@ -1083,9 +1118,7 @@ menu.onclick = (e) => {
   const act = e.target.closest("[data-act]")?.dataset.act;
   menu.classList.remove("show");
   ({
-    swap: swapSides, rename: renameVersion, delVer: deleteVersion, delFile: deleteFile,
-    update: updateVersion, discard: discardDraft,
-    pasteNew: pasteAsNewVersion, copyR: () => copySide("right"), copyL: () => copySide("left"),
+    swap: swapSides, delFile: deleteFile, addCol: addColumn, pasteNew: pasteAsNewVersion,
     import: () => $("fileInput").click(), reveal: () => api.reveal(cur), keys: toggleHelp,
   })[act]?.();
 };
@@ -1177,6 +1210,8 @@ window.addEventListener("keydown", (e) => {
 
 function closePanels() {
   $("details").classList.remove("show");
+  $("sideMenuL").classList.remove("show");
+  $("sideMenuR").classList.remove("show");
   $("themePop").classList.remove("show");
   $("viewPop").classList.remove("show");
   $("menu").classList.remove("show");
