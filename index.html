@@ -307,7 +307,10 @@
   .cm-line { padding: 0 0 6px; }
   .cm-gutters { background: var(--panel) !important; border: 0 !important; }
   .cm-cursor { border-left: 2px solid var(--accent) !important; }
-  .cm-editor .cm-selectionBackground, .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 24%, transparent) !important; }
+  /* selection sits on top of the red/green change colour, so Ctrl+A shows on both sides */
+  .cm-editor .cm-selectionLayer { z-index: 3 !important; }
+  .cm-editor .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 14%, transparent) !important; }
+  .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 38%, transparent) !important; }
   .cm-placeholder { color: var(--muted); opacity: .7; }
   .cm-collapsedLines { background: var(--bg) !important; color: var(--muted) !important; }
   .cm-merge-a .cm-changedLine, .cm-deletedChunk { background: var(--old) !important; }
@@ -540,6 +543,7 @@
           <button id="saveVerBtnL" class="btn primary" data-icon="save" data-size="15"><span>Save as v1.1</span></button>
         </span>
         <span class="spacer"></span>
+        <button class="ib sm sidebtn copybtn" data-side="left" title="Copy this version's text (Alt+Shift+C)" data-icon="copy" data-size="15"></button>
         <span class="more">
           <button class="ib sm sidebtn" data-side="left" title="Options for this version" data-icon="menu" data-size="16"></button>
           <div id="sideMenuL" class="pop sidemenu right"></div>
@@ -551,6 +555,7 @@
           <button id="saveVerBtn" class="btn primary" data-icon="save" data-size="15"><span>Save as v2.1</span></button>
         </span>
         <span class="spacer"></span>
+        <button class="ib sm sidebtn copybtn" data-side="right" title="Copy this version's text (Alt+C)" data-icon="copy" data-size="15"></button>
         <span class="more">
           <button class="ib sm sidebtn" data-side="right" title="Options for this version" data-icon="menu" data-size="16"></button>
           <div id="sideMenuR" class="pop sidemenu right"></div>

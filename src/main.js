@@ -27,6 +27,7 @@ const I = {
   star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9Z"/>',
   layers: '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   dot: '<circle cx="12" cy="12" r="4"/>',
   alert: '<path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
@@ -883,8 +884,24 @@ function setWordMode(on) {
 async function copySide(side) {
   const text = side === "left" ? (sideHasDraft("left") ? draftOf(leftV()) : leftV().text) : rightText();
   const name = side === "left" ? S.versions[S.left].name : rightV().name + (hasDraft() ? " (with your edits)" : "");
-  try { await navigator.clipboard.writeText(trimEnd(text)); toast(`Copied ${name}`); }
-  catch { toast("Could not copy — select the text and press Ctrl+C"); }
+  if (await copyText(trimEnd(text))) { toast(`Copied ${name}`); return true; }
+  toast("Could not copy — select the text and press Ctrl+C");
+  return false;
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  // older way, works where the clipboard API is blocked
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+  const back = document.activeElement;
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch {}
+  ta.remove();
+  if (back && back.focus) back.focus({ preventScroll: true });
+  return ok;
 }
 async function pasteAsNewVersion() {
   let text = "";
@@ -1035,7 +1052,18 @@ function renderSideMenu(side) {
     item("rename", "Rename version") +
     "<hr>" + item("delete", `Delete ${esc(v.name)}`, "", "danger");
 }
-document.querySelectorAll(".sidebtn").forEach((b) => {
+document.querySelectorAll(".copybtn").forEach((b) => {
+  b.onclick = async (e) => {
+    e.stopPropagation();
+    closePanels();
+    if (!(await copySide(b.dataset.side))) return;
+    // brief ✓ so you can see it worked
+    b.innerHTML = icon("check", 15);
+    clearTimeout(b._t);
+    b._t = setTimeout(() => { b.innerHTML = icon("copy", 15); }, 1200);
+  };
+});
+document.querySelectorAll(".sidebtn:not(.copybtn)").forEach((b) => {
   b.onclick = (e) => {
     e.stopPropagation();
     const side = b.dataset.side, pop = $(side === "left" ? "sideMenuL" : "sideMenuR");
